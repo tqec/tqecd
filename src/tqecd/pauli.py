@@ -8,7 +8,8 @@ API.
 
 from __future__ import annotations
 
-from typing import Iterable, Iterator, Literal
+from collections.abc import Iterable, Iterator
+from typing import Literal
 
 import numpy
 import stim
@@ -38,6 +39,16 @@ class PauliString:
     __slots__ = ("_hash", "_support", "_x_bits", "_z_bits")
 
     def __init__(self, pauli_by_qubit: dict[int, PAULI_STRING_TYPE]) -> None:
+        """Create a Pauli string from a mapping of qubit indices to Pauli operators.
+
+        Args:
+            pauli_by_qubit: a mapping from non-negative qubit indices to Pauli
+                operators ("I", "X", "Y" or "Z"). Identity entries are ignored.
+
+        Raises:
+            TQECDException: if a qubit index is negative or a Pauli operator is invalid.
+
+        """
         x_bits = 0
         z_bits = 0
         for qubit, pauli in pauli_by_qubit.items():
@@ -70,14 +81,22 @@ class PauliString:
 
     @property
     def non_trivial_pauli_count(self) -> int:
+        """Number of qubits on which this Pauli string acts non-trivially."""
         return self._support.bit_count()
 
     @property
     def qubits(self) -> Iterable[int]:
+        """Iterate, in increasing order, over the qubits with a non-identity Pauli term."""
         return _bit_indices(self._support)
 
     @property
     def qubit(self) -> int:
+        """Return the only qubit this Pauli string acts on.
+
+        Raises:
+            TQECDException: if the Pauli string does not act on exactly one qubit.
+
+        """
         non_trivial_pauli_count = self.non_trivial_pauli_count
         if non_trivial_pauli_count != 1:
             raise TQECDException(
@@ -88,8 +107,7 @@ class PauliString:
 
     @classmethod
     def from_stim_pauli_string(cls, stim_pauli_string: stim.PauliString) -> PauliString:
-        """Convert a `stim.PauliString` to a `PauliString` instance, ignoring
-        the sign."""
+        """Convert a `stim.PauliString` to a `PauliString`, ignoring the sign."""
         xs, zs = stim_pauli_string.to_numpy(bit_packed=True)
         return cls._from_bits(
             int.from_bytes(xs.tobytes(), byteorder="little"),
@@ -102,12 +120,14 @@ class PauliString:
         Args:
             length: The length of the `stim.PauliString`. If `None`, the length is set to the
                 maximum qubit index in the `PauliString` plus one.
+
         """
         max_qubit_index = self._support.bit_length() - 1
         length = length if length is not None else max_qubit_index + 1
         if length <= max_qubit_index:
             raise TQECDException(
-                f"The length specified {length} <= the maximum qubit index {max_qubit_index} in the pauli string."
+                f"The length specified {length} <= the maximum qubit index {max_qubit_index} "
+                "in the pauli string."
             )
         byte_length = (length + 7) // 8
         xs = numpy.frombuffer(
@@ -122,9 +142,7 @@ class PauliString:
         return bool(self._support)
 
     def __mul__(self, other: PauliString) -> PauliString:
-        return PauliString._from_bits(
-            self._x_bits ^ other._x_bits, self._z_bits ^ other._z_bits
-        )
+        return PauliString._from_bits(self._x_bits ^ other._x_bits, self._z_bits ^ other._z_bits)
 
     def __repr__(self) -> str:
         return f"PauliString(qubits={self._as_dict()!r})"
@@ -140,16 +158,11 @@ class PauliString:
         return not self.anticommutes(other)
 
     def anticommutes(self, other: PauliString) -> bool:
-        """Check if this Pauli string anticommutes with another Pauli
-        string."""
-        anticommutations = (self._x_bits & other._z_bits) ^ (
-            self._z_bits & other._x_bits
-        )
+        """Check if this Pauli string anticommutes with another Pauli string."""
+        anticommutations = (self._x_bits & other._z_bits) ^ (self._z_bits & other._x_bits)
         return bool(anticommutations.bit_count() & 1)
 
-    def _anticommutes_single_qubit_masks(
-        self, x_mask: int, y_mask: int, z_mask: int
-    ) -> bool:
+    def _anticommutes_single_qubit_masks(self, x_mask: int, y_mask: int, z_mask: int) -> bool:
         """Check for anticommutation with any encoded single-qubit operator.
 
         The three masks identify qubits carrying X, Y, and Z collapsing
@@ -167,9 +180,7 @@ class PauliString:
         )
 
     def _without_qubits(self, qubit_mask: int) -> PauliString:
-        return PauliString._from_bits(
-            self._x_bits & ~qubit_mask, self._z_bits & ~qubit_mask
-        )
+        return PauliString._from_bits(self._x_bits & ~qubit_mask, self._z_bits & ~qubit_mask)
 
     def collapse_by(self, collapse_operators: Iterable[PauliString]) -> PauliString:
         """Collapse the provided Pauli string by the provided operators.
@@ -191,6 +202,7 @@ class PauliString:
 
         Returns:
             a copy of self, collapsed by the provided operators.
+
         """
         x_bits = self._x_bits
         z_bits = self._z_bits
@@ -208,10 +220,19 @@ class PauliString:
         return PauliString._from_bits(x_bits, z_bits)
 
     def after(self, tableau: stim.Tableau, targets: Iterable[int]) -> PauliString:
+        """Propagate this Pauli string through a Clifford tableau.
+
+        Args:
+            tableau: the tableau to apply.
+            targets: the qubits the tableau acts on.
+
+        Returns:
+            The resulting Pauli string. The sign is ignored.
+
+        """
         target_tuple = tuple(targets)
         stim_pauli_string = self.to_stim_pauli_string(
-            length=max(max(target_tuple, default=-1), self._support.bit_length() - 1)
-            + 1
+            length=max(max(target_tuple, default=-1), self._support.bit_length() - 1) + 1
         )
         stim_pauli_string_after = stim_pauli_string.after(tableau, targets=target_tuple)
         return PauliString.from_stim_pauli_string(stim_pauli_string_after)
@@ -222,6 +243,7 @@ class PauliString:
         return not (differences & other._support)
 
     def overlaps(self, other: PauliString) -> bool:
+        """Check if both Pauli strings act non-trivially on at least one common qubit."""
         return bool(self._support & other._support)
 
     def __eq__(self, other: object) -> bool:
@@ -232,6 +254,7 @@ class PauliString:
 
         Returns:
             `True` if the two `PauliString` instances are equal, else False.
+
         """
         return (
             isinstance(other, PauliString)
@@ -256,9 +279,7 @@ class PauliString:
         bit = 1 << index
         return _IXZY[bool(self._x_bits & bit) + 2 * bool(self._z_bits & bit)]
 
-    def to_int(
-        self, qubits: Iterable[int], reference: PauliString | None = None
-    ) -> int:
+    def to_int(self, qubits: Iterable[int], reference: PauliString | None = None) -> int:
         """Convert the Pauli string to an integer representation on the provided qubits.
 
         Args:
@@ -267,29 +288,24 @@ class PauliString:
                 Pauli at that qubit. If a reference Pauli string is provided,
                 each qubit contributes 1 bit indicating whether the Pauli at
                 that qubit anti-commutes with the reference's Pauli at the same qubit.
+
         """
         if reference is None:
             result = 0
             for q in qubits:
                 bit = 1 << q
                 result = (
-                    result << 2
-                    | int(bool(self._x_bits & bit)) << 1
-                    | int(bool(self._z_bits & bit))
+                    result << 2 | int(bool(self._x_bits & bit)) << 1 | int(bool(self._z_bits & bit))
                 )
             return result
-        anticommutations = (self._x_bits & reference._z_bits) ^ (
-            self._z_bits & reference._x_bits
-        )
+        anticommutations = (self._x_bits & reference._z_bits) ^ (self._z_bits & reference._x_bits)
         result = 0
         for q in qubits:
             bit = 1 << q
             result = (result << 1) | int(bool(anticommutations & bit))
         return result
 
-    def _to_int_mask(
-        self, qubit_mask: int, reference: PauliString | None = None
-    ) -> int:
+    def _to_int_mask(self, qubit_mask: int, reference: PauliString | None = None) -> int:
         """Encode selected qubits while preserving their original bit positions.
 
         Without a reference, X bits occupy their original positions and Z bits
@@ -298,9 +314,7 @@ class PauliString:
         """
         if reference is None:
             z_shift = qubit_mask.bit_length()
-            return (self._x_bits & qubit_mask) | (
-                (self._z_bits & qubit_mask) << z_shift
-            )
+            return (self._x_bits & qubit_mask) | ((self._z_bits & qubit_mask) << z_shift)
         return (
             (self._x_bits & reference._z_bits) ^ (self._z_bits & reference._x_bits)
         ) & qubit_mask
@@ -319,6 +333,16 @@ def _bit_indices(bits: int) -> Iterator[int]:
 def pauli_literal_to_bools(
     literal: PAULI_STRING_TYPE,
 ) -> tuple[bool, bool]:
+    """Convert a Pauli literal to its ``(x, z)`` bit representation.
+
+    Args:
+        literal: one of "I", "X", "Y" or "Z".
+
+    Returns:
+        A tuple of booleans telling whether the Pauli has an X component and
+        whether it has a Z component. "Y" has both.
+
+    """
     if literal == "I":
         return (False, False)
     elif literal == "X":
@@ -330,6 +354,7 @@ def pauli_literal_to_bools(
 
 
 def pauli_product(paulis: Iterable[PauliString]) -> PauliString:
+    """Multiply all the provided Pauli strings together. Phases are ignored."""
     x_bits = 0
     z_bits = 0
     for pauli in paulis:

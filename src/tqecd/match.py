@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from copy import copy
 from dataclasses import dataclass
-from typing import Iterator, Mapping
 
 import numpy
 import stim
@@ -33,18 +33,16 @@ class MatchedDetector:
         return numpy.allclose(self.coords, other.coords)
 
     def to_instruction(self) -> stim.CircuitInstruction:
+        """Convert this matched detector into a Stim circuit instruction."""
         targets = [
             stim.target_rec(m.offset)
-            for m in sorted(
-                self.measurements, key=lambda measurement: -measurement.offset
-            )
+            for m in sorted(self.measurements, key=lambda measurement: -measurement.offset)
         ]
         return stim.CircuitInstruction("DETECTOR", targets, list(self.coords))
 
     def with_time_coordinate(self, time_coordinate: float) -> MatchedDetector:
-        return MatchedDetector(
-            self.coords + (time_coordinate,), self.measurements, self.resets
-        )
+        """Return a matched detector with the specified time coordinate."""
+        return MatchedDetector((*self.coords, time_coordinate), self.measurements, self.resets)
 
 
 def _get_detectors_with_time_coordinate(
@@ -60,12 +58,8 @@ def _get_detectors_with_time_coordinate(
         else:
             # We insert detectors at the end of the last flow, so we need to compute
             # the number of FragmentFlows instances before it.
-            time_coordinate = (
-                sum(isinstance(f, FragmentFlows) for f in flow.fragment_flows) - 1
-            )
-        updated_detectors.append(
-            [d.with_time_coordinate(time_coordinate) for d in detectors]
-        )
+            time_coordinate = sum(isinstance(f, FragmentFlows) for f in flow.fragment_flows) - 1
+        updated_detectors.append([d.with_time_coordinate(time_coordinate) for d in detectors])
     return updated_detectors
 
 
@@ -104,14 +98,13 @@ def match_detectors_from_flows_shallow(
         parameter `flows`. If the last provided flow is an instance of
         :class:`FragmentLoopFlows` then the returned detectors should be inserted at
         the end of the loop body.
+
     """
     detectors: list[list[MatchedDetector]] = [
         match_detectors_within_fragment(flow, qubit_coordinates) for flow in flows
     ]
     for i in range(1, len(flows)):
-        detectors[i].extend(
-            match_boundary_stabilizers(flows[i - 1], flows[i], qubit_coordinates)
-        )
+        detectors[i].extend(match_boundary_stabilizers(flows[i - 1], flows[i], qubit_coordinates))
 
     return _get_detectors_with_time_coordinate(flows, detectors)
 
@@ -120,8 +113,9 @@ def match_detectors_within_fragment(
     flows: FragmentFlows | FragmentLoopFlows,
     qubit_coordinates: Mapping[int, tuple[float, ...]],
 ) -> list[MatchedDetector]:
-    """Match all the detectors that can be resolved without considering
-    neighbouring fragments.
+    """Match detectors that can be resolved without considering neighbouring fragments.
+
+    Some detectors only include measurements from one fragment.
 
     Some detectors only include measurements from one fragment. This is for example the
     case during the initialisation of any code: some measurements from the first round
@@ -140,17 +134,14 @@ def match_detectors_within_fragment(
 
     Returns:
         the list of all the detectors found.
+
     """
     matched_detectors: list[MatchedDetector] = []
     matched_detectors.extend(
-        _match_non_propagating_non_trivial_flows_inline(
-            flows.creation, qubit_coordinates
-        )
+        _match_non_propagating_non_trivial_flows_inline(flows.creation, qubit_coordinates)
     )
     matched_detectors.extend(
-        _match_non_propagating_non_trivial_flows_inline(
-            flows.destruction, qubit_coordinates
-        )
+        _match_non_propagating_non_trivial_flows_inline(flows.destruction, qubit_coordinates)
     )
     return matched_detectors
 
@@ -159,10 +150,10 @@ def _match_non_propagating_non_trivial_flows_inline(
     boundary_stabilizers: list[BoundaryStabilizer],
     qubit_coordinates: Mapping[int, tuple[float, ...]],
 ) -> list[MatchedDetector]:
-    """Match all the detectors that can be trivially resolved and remove the
-    matched boundary stabilizers from the provided list.
+    """Match trivially resolvable detectors and remove their matched boundary stabilizers.
 
-    This function try to find a trivial match for each of the provided boundary
+    This function tries to find a trivial match for each of the provided boundary
+
     stabilizers. A trivial match is defined here as a flow that is fully
     collapsed by the collapsing operations it encounters, stopping its
     propagation.
@@ -197,6 +188,7 @@ def _match_non_propagating_non_trivial_flows_inline(
 
     Returns:
         all matched detectors.
+
     """
     matched_detectors: list[MatchedDetector] = []
     non_propagating_flows_indices = list(
@@ -225,9 +217,9 @@ def _match_non_propagating_non_trivial_flows_inline(
 def _find_non_propagating_non_trivial_flows(
     boundary_stabilizers: list[BoundaryStabilizer],
 ) -> Iterator[int]:
-    """Find all the boundary stabilizers that do not have any anti-commuting
-    collapsing operations and that are fully collapsed by the commuting
-    operations.
+    """Find boundary stabilizers fully collapsed by commuting operations.
+
+    The selected stabilizers must not have any anti-commuting collapsing operations.
 
     Args:
         boundary_stabilizers: the boundary stabilizers to search in.
@@ -236,6 +228,7 @@ def _find_non_propagating_non_trivial_flows(
         indices (in ascending order) of boundary stabilizers in the provided
         `boundary_stabilizers` list that are non-trivial and fully collapsed
         by the commuting operations.
+
     """
     for i, stabilizer in enumerate(boundary_stabilizers):
         if (
@@ -252,10 +245,9 @@ def match_boundary_stabilizers(
     qubit_coordinates: Mapping[int, tuple[float, ...]],
     perform_sanity_check: bool = True,
 ) -> list[MatchedDetector]:
-    """Match detectors using the boundary stabilizers between the two given
-    flows.
+    """Match detectors using boundary stabilizers between the two flows.
 
-    This function try to match detectors that will be valid at the end of
+    This function tries to match detectors that will be valid at the end of
     `right_flows` by looking at destruction boundary stabilizers back-propagated
     from measurements in `right_flows` and creation boundary stabilizers
     propagated from resets in `left_flows`.
@@ -281,6 +273,7 @@ def match_boundary_stabilizers(
 
     Returns:
         all matched detectors.
+
     """
     matched_detectors: list[MatchedDetector] = []
 
@@ -323,15 +316,11 @@ def match_boundary_stabilizers(
     right_flows.try_merge_anticommuting_flows()
 
     # 1. Match stabilizers 1-to-1 without anti-commuting collapses
-    matched_detectors.extend(
-        _match_commute_stabilizers(left_flows, right_flows, qubit_coordinates)
-    )
+    matched_detectors.extend(_match_commute_stabilizers(left_flows, right_flows, qubit_coordinates))
 
     # 2. Try to match remaining stabilizers without any anti-commuting collapses
     #    by trying to find covers.
-    matched_detectors.extend(
-        _match_by_disjoint_cover(left_flows, right_flows, qubit_coordinates)
-    )
+    matched_detectors.extend(_match_by_disjoint_cover(left_flows, right_flows, qubit_coordinates))
     # Perform the sanity check if needed.
     if matched_detectors_within_loop is not None:
         if set(matched_detectors_within_loop) != set(matched_detectors):
@@ -371,6 +360,7 @@ def _match_commute_stabilizers(
 
     Returns:
         the list of all the detectors found.
+
     """
     detectors: list[MatchedDetector] = []
     left_flows_indices_to_remove: list[int] = []
@@ -440,10 +430,12 @@ def _match_boundary_stabilizers_by_disjoint_cover(
             involved in the measurement forming the detector.
         target_is_creation: `True` if the provided `target_stabilizers` are
             creation stabilizers, else `False`.
+
     Returns:
         the list of all the detectors found as well as the indices of stabilizers
         from `target_stabilizers` that have been used and should be removed from
         the considered stabilizers.
+
     """
     detectors: list[MatchedDetector] = []
     targets_to_remove: list[int] = []
@@ -458,9 +450,7 @@ def _match_boundary_stabilizers_by_disjoint_cover(
         if cover_indices is None:
             continue
 
-        measurements_involved_in_cover: frozenset[RelativeMeasurementLocation] = (
-            frozenset()
-        )
+        measurements_involved_in_cover: frozenset[RelativeMeasurementLocation] = frozenset()
         resets_qubits_involved_in_cover: frozenset[int] = frozenset()
         for j in cover_indices:
             # We know for sure that each boundary stabilizer commutes with the collapsing
@@ -504,6 +494,7 @@ def _match_by_disjoint_cover(
 
     Returns:
         the list of all the detectors found.
+
     """
     # Build the correct stabilizer lists
     left_boundary_stabilizers: list[BoundaryStabilizer] = []
@@ -511,9 +502,7 @@ def _match_by_disjoint_cover(
     for i, stabilizer in enumerate(left_flows.creation):
         if not stabilizer.has_anticommuting_operations:
             left_boundary_stabilizers.append(
-                stabilizer.with_measurement_offset(
-                    -right_flows.total_number_of_measurements
-                )
+                stabilizer.with_measurement_offset(-right_flows.total_number_of_measurements)
             )
             left_boundary_indices_map.append(i)
 
