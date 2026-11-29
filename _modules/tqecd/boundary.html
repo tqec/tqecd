@@ -680,19 +680,6 @@
             <span class="k">else</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">qubit_index</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">measurements</span><span class="p">)</span>
         <span class="p">)</span></div>
 
-
-
-<div class="viewcode-block" id="manhattan_distance">
-<a class="viewcode-back" href="../../_autosummary/tqecd.boundary.manhattan_distance.html#tqecd.boundary.manhattan_distance">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">manhattan_distance</span><span class="p">(</span>
-    <span class="n">lhs</span><span class="p">:</span> <span class="n">BoundaryStabilizer</span><span class="p">,</span>
-    <span class="n">rhs</span><span class="p">:</span> <span class="n">BoundaryStabilizer</span><span class="p">,</span>
-    <span class="n">qubit_coordinates</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="o">...</span><span class="p">]],</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
-    <span class="n">lhs_coords</span> <span class="o">=</span> <span class="n">lhs</span><span class="o">.</span><span class="n">coordinates</span><span class="p">(</span><span class="n">qubit_coordinates</span><span class="p">)</span>
-    <span class="n">rhs_coords</span> <span class="o">=</span> <span class="n">rhs</span><span class="o">.</span><span class="n">coordinates</span><span class="p">(</span><span class="n">qubit_coordinates</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">left</span> <span class="o">-</span> <span class="n">right</span><span class="p">)</span> <span class="k">for</span> <span class="n">left</span><span class="p">,</span> <span class="n">right</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">lhs_coords</span><span class="p">,</span> <span class="n">rhs_coords</span><span class="p">))</span></div>
-
 </pre></div>
 
                 </article>

@@ -9,13 +9,6 @@ tqecd.boundary
 
    
    
-   .. rubric:: Functions
-
-   .. autosummary::
-      :toctree:
-   
-      manhattan_distance
-   
    
 
    
